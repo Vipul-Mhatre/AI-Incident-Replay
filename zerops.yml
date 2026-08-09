@@ -1,0 +1,58 @@
+zerops:
+  - setup: api
+    build:
+      base: nodejs@20
+      buildCommands:
+        - npm ci
+        - npm run build --workspace=frontend
+        - npm run build --workspace=backend
+        # Collapse the built SPA into the API service so one runtime serves both.
+        - mkdir -p backend/public
+        - cp -r frontend/dist/* backend/public/
+      deployFiles:
+        - backend/dist
+        - backend/public
+        - backend/package.json
+        - package.json
+        - node_modules
+      cache:
+        - node_modules
+
+    run:
+      base: nodejs@20
+      ports:
+        - port: 3000
+          httpSupport: true
+      envVariables:
+        NODE_ENV: production
+        PORT: "3000"
+        CORS_ORIGIN: "*"
+
+        # Zerops derives these from the service hostnames defined in the
+        # import YAML. The database created for the `db` service is named `db`.
+        DB_HOST: ${db_hostname}
+        DB_PORT: "5432"
+        DB_USER: ${db_user}
+        DB_PASSWORD: ${db_password}
+        DB_NAME: db
+        DB_SSL: "false"
+
+        # Valkey on Zerops requires auth. Without the password the client
+        # connects, fails AUTH, and the API silently falls back to Postgres.
+        REDIS_HOST: ${cache_hostname}
+        REDIS_PORT: ${cache_port}
+        REDIS_USER: default
+        REDIS_PASSWORD: ${cache_password}
+
+      # Both are idempotent: migrations use IF NOT EXISTS, and the seeder
+      # deletes an incident by title before reinserting it.
+      initCommands:
+        - node backend/dist/db/migrate.js
+        - node backend/dist/db/seed.js
+
+      start: node backend/dist/index.js
+
+      healthCheck:
+        httpGet:
+          port: 3000
+          path: /api/health

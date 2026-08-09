@@ -1,0 +1,35 @@
+project:
+  name: ai-incident-replay
+  description: Reconstructs production failures into a causal incident replay with evidence-backed root cause analysis.
+  corePackage: LIGHT
+  tags:
+    - hackathon
+    - observability
+
+services:
+  # System of record. The incident model is deeply relational:
+  # incident -> events -> correlations -> analysis -> recommendations.
+  - hostname: db
+    type: postgresql:single@16
+    priority: 10
+
+  # Caches assembled incident payloads and correlation output.
+  # The API degrades gracefully to direct Postgres reads if this is unavailable.
+  - hostname: cache
+    type: valkey@7.2
+    priority: 10
+
+  # API + correlation engine + AI pipeline. Also serves the built SPA.
+  - hostname: api
+    type: nodejs@20
+    enableSubdomainAccess: true
+    minContainers: 1
+    maxContainers: 1
+    priority: 1
+    envSecrets:
+      # Provider chain: gemini -> openai -> groq -> anthropic.
+      # Leave every key blank to run on the deterministic correlation engine alone.
+      GEMINI_API_KEY: ""
+      OPENAI_API_KEY: ""
+      GROQ_API_KEY: ""
+      ANTHROPIC_API_KEY: ""

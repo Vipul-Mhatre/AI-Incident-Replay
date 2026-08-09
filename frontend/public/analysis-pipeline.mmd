@@ -1,0 +1,62 @@
+%% AI Incident Replay — Analysis pipeline
+%% Shows why correlation runs BEFORE the model, and how failure is handled.
+
+flowchart TD
+    start(["POST /api/incidents/:id/analyze"]) --> load["Load incident context<br/><i>events, metrics, deployments, config changes</i>"]
+
+    load --> target["Identify the observed failure<br/><i>highest-severity user-facing symptom</i>"]
+
+    target --> score["Score every event as a candidate cause"]
+
+    score --> t["temporal<br/>0.30"]
+    score --> c["causal<br/>0.25"]
+    score --> d["dependency<br/>0.15"]
+    score --> a["anomaly<br/>0.20"]
+    score --> ch["change<br/>0.10"]
+
+    t --> combine["Weighted evidence score 0-100"]
+    c --> combine
+    d --> combine
+    a --> combine
+    ch --> combine
+
+    combine --> future{"Event occurs<br/>after the failure?"}
+    future -->|"yes"| drop["Discarded<br/><i>an effect cannot precede its cause</i>"]
+    future -->|"no"| rank["Ranked candidate list"]
+
+    rank --> pick["Pick root cause candidate"]
+    pick --> haschange{"Any real change<br/>recorded?"}
+    haschange -->|"yes"| specific["Most specific change wins<br/><i>DATABASE_URL beats 'deploy completed'</i>"]
+    haschange -->|"no"| earliest["Earliest non-symptom in top band<br/><i>head of the cascade</i>"]
+
+    specific --> prompt["Build prompt<br/><i>ranked evidence only, never raw dump</i>"]
+    earliest --> prompt
+
+    prompt --> invoke{"Call LLM<br/>provider chain"}
+    invoke -->|"success"| validate["Validate against Zod schema"]
+    invoke -->|"all fail"| det["Deterministic analysis<br/><i>confidence capped at 75%</i>"]
+
+    validate --> valid{"Schema valid?"}
+    valid -->|"no"| det
+    valid -->|"yes"| prune["Prune hallucinated event IDs"]
+
+    prune --> empty{"Any evidence<br/>referencing real events?"}
+    empty -->|"no"| det
+    empty -->|"yes"| soften["Soften overconfident language<br/><i>'caused' → 'most likely caused'</i>"]
+
+    soften --> alt{"Confidence < 70%?"}
+    alt -->|"yes"| force["Force ≥2 alternative hypotheses"]
+    alt -->|"no"| safe
+    force --> safe["Force automated=false<br/><i>on every recommendation</i>"]
+
+    det --> safe
+    safe --> save[("Persist to PostgreSQL")]
+    save --> done(["Analysis returned to UI"])
+
+    classDef gate fill:#141c29,stroke:#f59e0b,stroke-width:2px,color:#f8fafc
+    classDef safety fill:#0b0f18,stroke:#22c55e,stroke-width:2px,color:#f8fafc
+    classDef bad fill:#0b0f18,stroke:#ef4444,stroke-width:2px,color:#f8fafc
+
+    class future,haschange,invoke,valid,empty,alt gate
+    class prune,soften,force,safe,det safety
+    class drop bad

@@ -1,0 +1,25 @@
+node_modules/
+dist/
+build/
+backend/public/
+
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+
+.vscode/
+.idea/
+coverage/
+*.tsbuildinfo
+
+# Personal working notes, not project source
+rules.txt
+rules.txt.txt
+frontend/src/design.md

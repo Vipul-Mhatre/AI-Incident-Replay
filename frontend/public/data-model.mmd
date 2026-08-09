@@ -1,0 +1,85 @@
+%% AI Incident Replay — PostgreSQL schema
+%% This relational depth is why Postgres is the system of record.
+
+erDiagram
+    SERVICES ||--o{ INCIDENTS : "owns"
+    SERVICES ||--o{ EVENTS : "emits"
+    SERVICES ||--o{ METRICS : "reports"
+    SERVICES ||--o{ DEPLOYMENTS : "receives"
+    SERVICES ||--o{ CONFIG_CHANGES : "receives"
+
+    INCIDENTS ||--o{ EVENTS : "contains"
+    INCIDENTS ||--o{ METRICS : "samples"
+    INCIDENTS ||--o| ROOT_CAUSE_ANALYSES : "explained by"
+
+    SERVICES {
+        uuid id PK
+        varchar name UK
+        text description
+    }
+
+    INCIDENTS {
+        uuid id PK
+        uuid service_id FK
+        varchar title
+        varchar severity "critical|high|medium|low"
+        varchar status "active|investigating|resolved|closed"
+        timestamptz started_at
+        timestamptz resolved_at
+        timestamptz detected_at
+        decimal confidence
+        jsonb blast_radius
+    }
+
+    EVENTS {
+        uuid id PK
+        uuid incident_id FK
+        uuid service_id FK
+        timestamptz timestamp
+        varchar type "deployment|config|app|db|infra|security"
+        varchar severity
+        text message
+        varchar source
+        jsonb metadata
+    }
+
+    METRICS {
+        uuid id PK
+        uuid incident_id FK
+        uuid service_id FK
+        timestamptz timestamp
+        varchar metric_name
+        decimal value
+        decimal baseline "anomaly scored against this"
+        varchar unit
+    }
+
+    DEPLOYMENTS {
+        uuid id PK
+        uuid service_id FK
+        varchar version
+        varchar status
+        timestamptz started_at
+        timestamptz completed_at
+    }
+
+    CONFIG_CHANGES {
+        uuid id PK
+        uuid service_id FK
+        varchar key
+        text previous_value "always redacted"
+        text new_value "always redacted"
+        timestamptz timestamp
+    }
+
+    ROOT_CAUSE_ANALYSES {
+        uuid id PK
+        uuid incident_id FK
+        text root_cause
+        decimal confidence
+        jsonb evidence "links back to event ids"
+        jsonb causal_chain
+        jsonb alternative_hypotheses
+        jsonb recommended_actions
+        varchar model
+    }

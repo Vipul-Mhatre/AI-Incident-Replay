@@ -1,0 +1,42 @@
+%% AI Incident Replay — Deployment topology on Zerops
+%% Render: npx @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.svg
+
+graph TB
+    subgraph zerops["ZEROPS PROJECT · ai-incident-replay"]
+        direction TB
+
+        subgraph api["api · nodejs@20 (public subdomain)"]
+            direction TB
+            ui["Incident Replay UI<br/><i>React SPA, served by the API</i>"]
+            rest["REST API<br/><i>Express + Zod validation</i>"]
+            corr["Correlation Engine<br/><i>temporal · causal · dependency</i><br/><i>anomaly · change</i>"]
+            ai_layer["AI Root Cause<br/><i>schema-validated, pruned</i>"]
+            fallback["Deterministic Fallback<br/><i>caps confidence at 75%</i>"]
+        end
+
+        db[("db · postgresql@16<br/><br/>incidents · events · metrics<br/>deployments · config_changes<br/>root_cause_analyses")]
+        cache[("cache · valkey@7.2<br/><br/>assembled payloads, 60s TTL")]
+    end
+
+    llm{{"LLM provider chain<br/>gemini → openai → groq → anthropic"}}
+
+    ui -->|"HTTP"| rest
+    rest -->|"read/write"| db
+    rest -.->|"cache hit / miss"| cache
+    rest -->|"events + metrics"| corr
+    corr -->|"ranked evidence only"| ai_layer
+    ai_layer -->|"structured JSON request"| llm
+    llm -->|"validated response"| ai_layer
+    ai_layer -.->|"all providers fail"| fallback
+    fallback -->|"analysis"| db
+    ai_layer -->|"analysis"| db
+
+    classDef svc fill:#101722,stroke:#6c63ff,stroke-width:2px,color:#f8fafc
+    classDef store fill:#0b0f18,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
+    classDef ext fill:#141c29,stroke:#f59e0b,stroke-width:2px,color:#f8fafc
+    classDef fb fill:#141c29,stroke:#22c55e,stroke-width:2px,color:#f8fafc
+
+    class ui,rest,corr,ai_layer svc
+    class db,cache store
+    class llm ext
+    class fallback fb
